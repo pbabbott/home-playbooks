@@ -48,5 +48,5 @@ ansible-playbook -e @./vault.yml playbooks/dns/pihole.yml
 - Name and locate all vault variables and confirm where each required var comes from.
 - **Backups are unfinished, state unknown:** the NFS mount is now handled by `host_hardening.yml`; `pihole_backups.yml` is not in `main.yml`; `pihole_backup.sh` uses `docker exec -it`, which may fail under cron (no TTY). Verify before relying on it.
 - Write a restore procedure.
-- **Host-level fixes on bananapi:** NFS mount, wait-online and journald are applied via `host_hardening.yml` (2026-11-27); the Docker drop-in/metrics-addr still await a planned docker restart, and `rslave` plus haproxy/wireguard under Ansible are open. Status per item: [BPI-FIXES-NEEDED.md](BPI-FIXES-NEEDED.md).
+- **Host-level fixes on bananapi:** NFS mount, wait-online and journald are applied via `host_hardening.yml` (2026-11-27); the Docker drop-in and metrics-addr are applied too (docker restarted 2026-11-27), and `rslave` plus haproxy/wireguard under Ansible are open. Status per item: [BPI-FIXES-NEEDED.md](BPI-FIXES-NEEDED.md).
 - **Pi-hole reports `blocking is disabled`** (seen after `pihole -g`, 2026-11-27); check whether that is intentional.

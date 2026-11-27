@@ -1,11 +1,11 @@
 Fixes for bananapim5 (192.168.4.144)
 
-Status as of 2026-11-27 (applied through `host_hardening.yml`; tags `nfs`, `boot` applied, tag `docker` pending approval to restart Docker)
+Status as of 2026-11-27 (applied through `host_hardening.yml`; all tags applied; Docker restarted 2026-11-27 with live-restore, containers and DNS stayed up)
 
 | Item | State |
 |---|---|
 | 1 wait-online | Applied: `NetworkManager-wait-online` enabled (NetworkManager is the active manager, networkd is not) |
-| 2-4 Docker drop-in, metrics-addr | Reviewed with `--check --diff`, **not yet written/applied**. Needs `--tags docker`, then `daemon-reload` + docker restart (DNS blip; live-restore is set in daemon.json) |
+| 2-4 Docker drop-in, metrics-addr | Applied: drop-in written, `daemon-reload` + docker restart done; verified `RestartSec=5`, no start limit, metrics on `*:9323` |
 | 5 reset-failed docker | Not needed: docker is active |
 | 6, 7 NFS mount | Applied: fstab uses `_netdev,nofail,x-systemd.automount`; mounts NFSv4.2. No NAS change needed: `/volume1/Backups` is exported to 192.168.0.0/16 and the `pihole` subdirectory mounts fine. The Nov 10 failure cause is unknown (journal rotated), likely a boot race |
 | 8 bind-mount safeguard | Partly: unmounted mountpoint is made immutable (`chattr +i`) so writes fail instead of hitting the SD card, and `pihole_backup.sh` refuses to run unless the mount is active. `bind-propagation: rslave` in the compose definition is **not applied**: the running container still holds its original bind and needs a recreate to see the NFS mount |
