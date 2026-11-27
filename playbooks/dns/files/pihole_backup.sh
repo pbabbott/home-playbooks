@@ -1,9 +1,16 @@
 #!/bin/bash
+# Daily Pi-hole teleporter backup into /backups (bind-mounted from /mnt/pihole_backups, an NFS share on the NAS).
+set -euo pipefail
 
-# Get the container ID or name
-CONTAINER_ID=$(docker ps -aqf "name=pihole")
+BACKUP_DIR=/mnt/pihole_backups
 
-# Execute the commands inside the container
-docker exec -it "$CONTAINER_ID" /bin/bash -c "cd /backups && pihole -a -t"
+# Never write to the bare directory on the SD card if the NFS mount is missing.
+if ! mountpoint -q "$BACKUP_DIR"; then
+  echo "ERROR: $BACKUP_DIR is not mounted, skipping backup ($(date))" >&2
+  exit 1
+fi
+
+# No -t/-i: cron has no TTY.
+docker exec pihole /bin/bash -c "cd /backups && pihole -a -t"
 
 echo "Job complete at $(date)"

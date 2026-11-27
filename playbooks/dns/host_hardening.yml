@@ -1,0 +1,136 @@
+# Host-level hardening for bananapi (see BPI-FIXES-NEEDED.md).
+#
+#   ansible-playbook -e @./vault.yml playbooks/dns/host_hardening.yml --check --diff
+#   ansible-playbook -e @./vault.yml playbooks/dns/host_hardening.yml            # tags: nfs, boot
+#   ansible-playbook -e @./vault.yml playbooks/dns/host_hardening.yml --tags docker   # files only, see below
+#
+# Nothing here restarts Docker or reboots. The `docker` tag is tagged `never`, so it only runs when asked for.
+# It writes the drop-in and daemon.json but does not reload systemd for Docker or restart it: do that deliberately
+# (DNS blips), e.g. `systemctl daemon-reload && systemctl restart docker` (live-restore keeps containers running).
+
+- name: Harden bananapi (NFS backup mount, boot ordering, journald, Docker unit)
+  hosts:
+    - bananapi
+  become: true
+  vars:
+    pihole_backup_dir: /mnt/pihole_backups
+    pihole_backup_nfs_src: 192.168.4.124:/volume1/Backups/pihole
+    # NetworkManager manages eth0 on bananapi (systemd-networkd is inactive; checked 2026-11-27).
+    wait_online_service: NetworkManager-wait-online.service
+    journald_system_max_use: 100M
+  tasks:
+    # ---- NFS backup mount (fixes 6-8) ----
+    - name: NFS backup mount
+      tags: [nfs]
+      block:
+        - name: Ensure the mountpoint exists
+          ansible.builtin.file:
+            path: "{{ pihole_backup_dir }}"
+            state: directory
+            mode: "0755"
+
+        # Safeguard (fix 8): while NFS is not mounted, make the bare directory on the SD card immutable so a bind
+        # mount into the container cannot silently collect backups there. Mounting over it is unaffected. Skipped
+        # when the mount is active, because the attribute would land on the NFS root instead.
+        - name: Read mount state
+          ansible.builtin.command: mountpoint -q {{ pihole_backup_dir }}
+          register: backup_mounted
+          changed_when: false
+          failed_when: false
+          check_mode: false
+
+        - name: Make the unmounted mountpoint immutable (writes fail instead of hitting the SD card)
+          ansible.builtin.file:
+            path: "{{ pihole_backup_dir }}"
+            attributes: "+i"
+          when: backup_mounted.rc != 0
+
+        - name: Fstab entry for the NAS backup share
+          ansible.posix.mount:
+            src: "{{ pihole_backup_nfs_src }}"
+            path: "{{ pihole_backup_dir }}"
+            fstype: nfs
+            opts: rw,hard,_netdev,nofail,x-systemd.automount
+            state: present   # fstab only; mounting is done below through the automount unit
+          register: fstab_entry
+
+        - name: Reload systemd (picks up the regenerated mount/automount units)
+          ansible.builtin.systemd:
+            daemon_reload: true
+          when: fstab_entry.changed
+
+        - name: Clear the old failed state of the mount unit
+          ansible.builtin.command: systemctl reset-failed mnt-pihole_backups.mount
+          changed_when: false
+          failed_when: false
+
+        - name: Start the automount unit
+          ansible.builtin.systemd:
+            name: mnt-pihole_backups.automount
+            state: started
+          when: not ansible_check_mode
+
+        - name: Trigger the automount and verify the NAS share is reachable
+          ansible.builtin.command: ls {{ pihole_backup_dir }}
+          register: backup_ls
+          changed_when: false
+          when: not ansible_check_mode
+
+        - name: Show backup share contents
+          ansible.builtin.debug:
+            msg: "{{ backup_ls.stdout_lines[:5] }}"
+          when: not ansible_check_mode
+
+    # ---- Boot ordering and logs (fixes 1, 13) ----
+    - name: Boot ordering and journald
+      tags: [boot]
+      block:
+        - name: Enable the wait-online service for the active network manager
+          ansible.builtin.systemd:
+            name: "{{ wait_online_service }}"
+            enabled: true
+
+        - name: Raise journald size cap and keep logs across reboots
+          ansible.builtin.lineinfile:
+            path: /etc/systemd/journald.conf
+            regexp: "^#?{{ item.key }}="
+            line: "{{ item.key }}={{ item.value }}"
+          loop:
+            - { key: Storage, value: persistent }
+            - { key: SystemMaxUse, value: "{{ journald_system_max_use }}" }
+          register: journald_conf
+
+        - name: Restart journald
+          ansible.builtin.systemd:
+            name: systemd-journald
+            state: restarted
+          when: journald_conf.changed
+
+    # ---- Docker unit and daemon (fixes 2-4); files only ----
+    - name: Docker boot hardening (files only)
+      tags: [docker, never]
+      block:
+        - name: Create the docker.service drop-in directory
+          ansible.builtin.file:
+            path: /etc/systemd/system/docker.service.d
+            state: directory
+            mode: "0755"
+
+        - name: Docker drop-in (no start-limit, retry delay, start after time sync and network)
+          ansible.builtin.copy:
+            dest: /etc/systemd/system/docker.service.d/override.conf
+            mode: "0644"
+            content: |
+              [Unit]
+              StartLimitIntervalSec=0
+              After=chrony.service network-online.target
+              Wants=network-online.target time-sync.target
+
+              [Service]
+              RestartSec=5
+
+        - name: Bind Docker metrics on all addresses so it does not fail when eth0 has no address yet
+          ansible.builtin.replace:
+            path: /etc/docker/daemon.json
+            regexp: '"metrics-addr":\s*"[^"]*"'
+            replace: '"metrics-addr": "0.0.0.0:9323"'
