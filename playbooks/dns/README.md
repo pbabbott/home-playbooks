@@ -15,7 +15,7 @@ Run from the repo root (inventory defaults to `inventories/physical`, target hos
 |---|---|
 | `main.yml` | Imports `custom_docker_network.yml` then `pihole.yml`. Does **not** include backups. |
 | `custom_docker_network.yml` | Docker bridge network `custom-dns` (172.31.0.0/24). |
-| `pihole.yml` | Creates config dirs, copies `files/pihole/*`, runs Pi-hole via docker compose (DNS on :53, web UI on :8081, container IP 172.31.0.2). Restarts the container when config files change. |
+| `pihole.yml` | Creates config dirs, copies `files/pihole/*`, runs Pi-hole via docker compose (DNS on :53, web UI on :8081, container IP 172.31.0.2). Restarts the container when config files change. Uses `docker_container` (the old `docker_compose` v1 module failed and took DNS down, see BPI-FIXES-NEEDED.md). |
 | `host_hardening.yml` | Host fixes from `BPI-FIXES-NEEDED.md`: NFS backup mount (automount, immutable bare mountpoint), wait-online, journald, and (tag `docker`, never run by default) the docker.service drop-in and daemon.json. Never restarts Docker. Use `--check --diff` first. |
 | `pihole_backups.yml` | Installs two daily cron jobs: `pihole_backup.sh` (`pihole -a -t` into `/backups`) and `remove_old_backups.sh` (deletes `pi-hole-*` files older than 30 days in `/mnt/pihole_backups`). |
 
@@ -48,5 +48,5 @@ ansible-playbook -e @./vault.yml playbooks/dns/pihole.yml
 - Name and locate all vault variables and confirm where each required var comes from.
 - **Backups are unfinished, state unknown:** the NFS mount is now handled by `host_hardening.yml`; `pihole_backups.yml` is not in `main.yml`; `pihole_backup.sh` uses `docker exec -it`, which may fail under cron (no TTY). Verify before relying on it.
 - Write a restore procedure.
-- **Host-level fixes on bananapi:** NFS mount, wait-online and journald are applied via `host_hardening.yml` (2026-11-27); the Docker drop-in and metrics-addr are applied too (docker restarted 2026-11-27), and `rslave` plus haproxy/wireguard under Ansible are open. Status per item: [BPI-FIXES-NEEDED.md](BPI-FIXES-NEEDED.md).
-- **Pi-hole reports `blocking is disabled`** (seen after `pihole -g`, 2026-11-27); check whether that is intentional.
+- **Host-level fixes on bananapi:** NFS mount, wait-online and journald are applied via `host_hardening.yml` (2026-11-27); the Docker drop-in and metrics-addr are applied too (docker restarted 2026-11-27) and so are `rslave` and the backup cron. haproxy and wireguard are still not under Ansible. Status per item: [BPI-FIXES-NEEDED.md](BPI-FIXES-NEEDED.md).
+- **Pi-hole blocking is disabled on purpose for the week of 2026-11-27.**
