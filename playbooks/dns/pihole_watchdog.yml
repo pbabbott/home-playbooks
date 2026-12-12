@@ -1,0 +1,71 @@
+# Self-healing for Pi-hole on bananapi: a systemd timer that starts the container if it is not running and
+# restarts it if it stops answering DNS. Added after the 2026-12-02 power loss, where `restart=always` did not
+# bring pihole back (start failed with "Address already in use" and Docker never retried).
+#
+#   ansible-playbook -e @./vault.yml playbooks/dns/pihole_watchdog.yml --check --diff
+#   ansible-playbook -e @./vault.yml playbooks/dns/pihole_watchdog.yml
+#
+# Does not restart Docker or the pihole container.
+
+- name: Pi-hole watchdog and resolver fallback
+  hosts:
+    - bananapi
+  become: true
+  tasks:
+    - name: Install the watchdog script
+      ansible.builtin.copy:
+        src: ./files/pihole_watchdog.sh
+        dest: /usr/local/sbin/pihole-watchdog
+        mode: "0755"
+
+    - name: Watchdog service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/pihole-watchdog.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Ensure the pihole container is running and answering DNS
+          After=docker.service
+          Wants=docker.service
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/sbin/pihole-watchdog
+          TimeoutStartSec=90
+      register: watchdog_service
+
+    - name: Watchdog timer (at boot and every 30s)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/pihole-watchdog.timer
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Run the pihole watchdog
+
+          [Timer]
+          OnBootSec=20s
+          OnUnitInactiveSec=30s
+          AccuracySec=1s
+
+          [Install]
+          WantedBy=timers.target
+      register: watchdog_timer
+
+    - name: Reload systemd and enable the timer
+      ansible.builtin.systemd:
+        name: pihole-watchdog.timer
+        daemon_reload: "{{ watchdog_service.changed or watchdog_timer.changed }}"
+        enabled: true
+        state: started
+      when: not ansible_check_mode
+
+    # The host's own resolver is 127.0.0.1 (Pi-hole). With nothing else, chrony, tailscale and docker pulls have no
+    # DNS while Pi-hole is down, including at boot. dhcpcd appends this file to /etc/resolv.conf.
+    - name: Fallback resolver for the host itself (dhcpcd resolv.conf.tail)
+      ansible.builtin.copy:
+        dest: /etc/resolv.conf.tail
+        mode: "0644"
+        content: |
+          # Fallback when Pi-hole (127.0.0.1) is down
+          nameserver 1.1.1.1
+          nameserver 9.9.9.9

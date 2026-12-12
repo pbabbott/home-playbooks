@@ -17,6 +17,7 @@ Run from the repo root (inventory defaults to `inventories/physical`, target hos
 | `custom_docker_network.yml` | Docker bridge network `custom-dns` (172.31.0.0/24). |
 | `pihole.yml` | Creates config dirs, copies `files/pihole/*`, runs Pi-hole via docker compose (DNS on :53, web UI on :8081, container IP 172.31.0.2). Restarts the container when config files change. Uses `docker_container` (the old `docker_compose` v1 module failed and took DNS down, see BPI-FIXES-NEEDED.md). |
 | `host_hardening.yml` | Host fixes from `BPI-FIXES-NEEDED.md`: NFS backup mount (automount, immutable bare mountpoint), wait-online, journald, and (tag `docker`, never run by default) the docker.service drop-in and daemon.json. Never restarts Docker. Use `--check --diff` first. |
+| `pihole_watchdog.yml` | Self-healing: `pihole-watchdog.timer` (boot + every 30s) runs `/usr/local/sbin/pihole-watchdog`, which starts the container if it is down and restarts it if it stops answering DNS; logs to `journalctl -t pihole-watchdog` (includes what holds :53 if a start fails). Also adds `/etc/resolv.conf.tail` (1.1.1.1, 9.9.9.9) so the host itself has DNS while Pi-hole is down. In `main.yml`. Applied and failover-tested 2026-12-02. |
 | `pihole_backups.yml` | Installs two daily cron jobs: `pihole_backup.sh` (`pihole -a -t` into `/backups`) and `remove_old_backups.sh` (deletes `pi-hole-*` files older than 30 days in `/mnt/pihole_backups`). |
 
 ```sh
@@ -49,4 +50,5 @@ ansible-playbook -e @./vault.yml playbooks/dns/pihole.yml
 - **Backups are unfinished, state unknown:** the NFS mount is now handled by `host_hardening.yml`; `pihole_backups.yml` is not in `main.yml`; `pihole_backup.sh` uses `docker exec -it`, which may fail under cron (no TTY). Verify before relying on it.
 - Write a restore procedure.
 - **Host-level fixes on bananapi:** NFS mount, wait-online and journald are applied via `host_hardening.yml` (2026-11-27); the Docker drop-in and metrics-addr are applied too (docker restarted 2026-11-27) and so are `rslave` and the backup cron. haproxy and wireguard are still not under Ansible. Status per item: [BPI-FIXES-NEEDED.md](BPI-FIXES-NEEDED.md).
+- **2026-12-02 outage:** after a power loss pihole stayed `Exited (255)`, error `Address already in use`; `restart=always` does not retry a failed start. Fixed by `pihole_watchdog.yml`. Root cause of the port conflict is unknown (nothing held :53 afterwards, boot logs were lost); bananapi has no RTC (fake-hwclock), so container timestamps right after boot are stale. Check `journalctl -t pihole-watchdog` if it recurs. A second Pi-hole (e.g. on `dumbledore`) would remove the single point of failure; not done.
 - **Pi-hole blocking is disabled on purpose for the week of 2026-11-27.**
