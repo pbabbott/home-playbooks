@@ -46,7 +46,7 @@ The prefix was first noted as `196.168.0.0/16`. That is almost certainly a typo 
 | `192.168.7.x` | Unused |
 
 **Legacy exception:** the physical hosts, `elder_wand` and `marauders_map` predate this split and sit inside the DHCP pool
-(`chimaera` `4.192`, `hogwarts` `4.196`, NAS `4.124`, `bananapi` `4.144`, `dumbledore` `4.157`, `elder_wand` `5.142`, `marauders_map` `5.91`).
+(`chimaera` `4.192`, `hogwarts` `4.196`, NAS `4.124`, `bananapi` `4.144`, `dumbledore` `4.157`, `honey_dukes` `4.65`, `elder_wand` `5.142`, `marauders_map` `5.91`).
 They keep their address only through eero DHCP reservations. If a reservation is lost, a guest device can be given that address.
 Moving them into the static space would need their eero reservations, DNS records, and any hardcoded references (for example `ssh root@192.168.4.192`) updated.
 
