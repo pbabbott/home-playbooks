@@ -27,5 +27,6 @@
     - chimaera
     - hogwarts
     - marauders_map
+    - honey_dukes
   roles:
     - role: prometheus.prometheus.node_exporter
