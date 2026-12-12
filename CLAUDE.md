@@ -25,6 +25,7 @@ Full detail: `docs/HOSTS.md` (keep it updated when hosts change). Hosts have Har
 - `dumbledore` (192.168.4.157) - Raspberry Pi 4, currently offline; planned etcd quorum node for gen3.
 - `elder_wand` (192.168.5.142) - Windows gaming PC, managed over WinRM; keep it clean, nothing else on it.
 - `marauders_map` (192.168.5.91) - dev VM on hogwarts, powered off.
+- `honey_dukes` (192.168.4.65, `ssh pbabbott@192.168.4.65`) - custom desktop PC running Linux Mint; inventory name matches the vault key `inventoryPasswords.honey_dukes`. node_exporter only so far (`playbooks/prometheus/`).
 - HAProxy LXC (192.168.6.29) - gen3 ingress, public + LAN (`terraform/hogwarts/`). The gen2 one (`.28`) is stopped, awaiting removal.
 - `home_assistant` (192.168.4.37:8123) and `eero` router (192.168.4.1) - not managed from this repo.
 
