@@ -1,0 +1,39 @@
+# CI disk headroom on the gen3 workers
+
+## Why
+
+CI docker builds run in dind runner pods (`prod-gen3-dind-runner` in `arc-runners`). Each pod writes Docker storage
+(`/var/lib/docker`, emptyDir, up to ~20Gi) and a work dir (up to 10Gi) to the **node root disk**. The worker root disks
+are 57Gi and already hold 26-38Gi (images, k3s, Longhorn engine data), so a few concurrent builds can fill one.
+
+Incident 2026-12-24: worker-1 (`192.168.6.42`) fell to 1.05Gi free at 19:56:30 and `docker-build (budget-api)` failed
+with `no space left on device` (home-web-apps PR 292, run 51656112352). Node exporter showed the same dip on workers 2 and 3.
+
+Mitigation already in `home-kubernetes`: dind `maxRunners` 9 -> 6 with a hard one-spread-per-node rule, an
+ephemeral-storage request/limit on the dind container, and a `K3sNodeRootDiskLow` / `K3sNodeRootDiskCritical` rule.
+That caps the damage; it does not add space. This runbook does.
+
+## Resize the worker root disks (not done yet)
+
+Terraform ignores root-disk changes (`ignore_changes = [disk]` in `terraform/modules/vm/main.tf`), so this is manual
+and can only grow, never shrink. Do one worker at a time and drain it first.
+
+| Worker | VM id | Proxmox host | Datastore |
+|---|---|---|---|
+| tf-prod-k3s-worker-1 | 211 | hogwarts | vm-nvme-01 |
+| tf-prod-k3s-worker-2 | 212 | hogwarts | vm-nvme-02 |
+| tf-prod-k3s-worker-3 | 216 | chimaera | nvme-fast |
+
+Suggested size: +60G each (to ~117Gi). Check the pool has room first: `pvesm status` on the host.
+
+1. `kubectl drain <worker> --ignore-daemonsets --delete-emptydir-data` (CI runners finish or requeue; Longhorn replicas
+   rebuild after, wait for volumes to be healthy before the next worker).
+2. On the Proxmox host: `qm resize <vmid> scsi0 +60G`.
+3. In the VM: `sudo growpart /dev/sda 1` (or the root partition shown by `lsblk`), then `sudo resize2fs /dev/sda1`
+   (`xfs_growfs /` for xfs). Confirm with `df -h /`.
+4. `kubectl uncordon <worker>`; check Longhorn is healthy.
+5. After all three: raise `maxRunners` for `arc-runner-dind-amd64` back toward 9 in
+   `home-kubernetes/apps/prod-gen3/ci-registry/arc/kustomization.yaml`, and update `HOSTS.md` with the new sizes.
+
+If the provisioning default is what's small, also raise the root disk size in the template build
+(`ansible-template-ubuntu-noble/`, `k3s-template/`) so rebuilt VMs start larger.
