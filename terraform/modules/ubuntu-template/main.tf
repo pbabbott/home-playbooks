@@ -59,7 +59,7 @@ resource "proxmox_virtual_environment_vm" "base" {
     interface    = "scsi0"
     iothread     = true
     discard      = "on"
-    size         = 60
+    size         = var.root_disk_gb
   }
 
   network_device {

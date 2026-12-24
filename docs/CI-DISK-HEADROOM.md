@@ -39,5 +39,8 @@ Suggested size: +60G each (to ~117Gi). Check the pool has room first: `pvesm sta
 5. After all three (done: `maxRunners` is back to 9): raise `maxRunners` for `arc-runner-dind-amd64` back toward 9 in
    `home-kubernetes/apps/prod-gen3/ci-registry/arc/kustomization.yaml`, and update `HOSTS.md` with the new sizes.
 
-If the provisioning default is what's small, also raise the root disk size in the template build
-(`ansible-template-ubuntu-noble/`, `k3s-template/`) so rebuilt VMs start larger.
+Templates: the base template root disk is now 120G (`root_disk_gb` in `terraform/modules/ubuntu-template`, default 120), so
+new clones start at that size. Rebuilt 2026-12-24 with `scripts/build-k3s-template.sh` on both hosts (hogwarts 900/901,
+chimaera 910/911; all checks passed). Existing VMs are full clones and were not touched. On chimaera, Proxmox refused an
+in-place resize of the existing template ("not owned by this VM"), so 910 was replaced with `terraform apply -replace`.
+Controllers keep their 60G root disks.

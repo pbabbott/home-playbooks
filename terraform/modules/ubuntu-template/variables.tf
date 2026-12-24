@@ -47,3 +47,9 @@ variable "use_import" {
   type        = bool
   default     = true
 }
+
+variable "root_disk_gb" {
+  description = "Root disk size in GB. VMs full-cloned from this template (and from the k3s template built on it) start at this size. 120 since 2026-12-24: 60 left the gen3 workers with ~19 GB free once CI runners wrote Docker storage there (docs/CI-DISK-HEADROOM.md)."
+  type        = number
+  default     = 120
+}
