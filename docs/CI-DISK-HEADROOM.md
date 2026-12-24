@@ -13,7 +13,11 @@ Mitigation already in `home-kubernetes`: dind `maxRunners` 9 -> 6 with a hard on
 ephemeral-storage request/limit on the dind container, and a `K3sNodeRootDiskLow` / `K3sNodeRootDiskCritical` rule.
 That caps the damage; it does not add space. This runbook does.
 
-## Resize the worker root disks (not done yet)
+## Resize the worker root disks (done 2026-12-24)
+
+Done online, no drain or downtime: workers 1, 2 and 3 went from 60G to 120G (`/` 116G, 77-90G free). The steps below
+are what was run; the drain in step 1 turned out to be unnecessary for an online ext4 grow (qemu guest agent is on,
+so `qm guest exec <vmid> -- <cmd>` on the Proxmox host runs the guest steps without ssh to the VM).
 
 Terraform ignores root-disk changes (`ignore_changes = [disk]` in `terraform/modules/vm/main.tf`), so this is manual
 and can only grow, never shrink. Do one worker at a time and drain it first.
@@ -32,7 +36,7 @@ Suggested size: +60G each (to ~117Gi). Check the pool has room first: `pvesm sta
 3. In the VM: `sudo growpart /dev/sda 1` (or the root partition shown by `lsblk`), then `sudo resize2fs /dev/sda1`
    (`xfs_growfs /` for xfs). Confirm with `df -h /`.
 4. `kubectl uncordon <worker>`; check Longhorn is healthy.
-5. After all three: raise `maxRunners` for `arc-runner-dind-amd64` back toward 9 in
+5. After all three (done: `maxRunners` is back to 9): raise `maxRunners` for `arc-runner-dind-amd64` back toward 9 in
    `home-kubernetes/apps/prod-gen3/ci-registry/arc/kustomization.yaml`, and update `HOSTS.md` with the new sizes.
 
 If the provisioning default is what's small, also raise the root disk size in the template build
